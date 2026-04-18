@@ -1,0 +1,180 @@
+-- LocalScript (ESP คนอื่น + Rainbow เร็วสุด + ชื่อเล็ก + ปุ่มเปิดปิดแบบแรก)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local highlights = {}
+local nameTags = {}
+local espEnabled = true
+
+-- ================== Rainbow สีรุ้งเร็วมาก (×100) ==================
+local hue = 0
+local function getRainbowColor()
+    hue = (hue + 0.15) % 1   -- เร็วมากตามที่ขอ
+    return Color3.fromHSV(hue, 1, 1)
+end
+
+-- ================== UI ปุ่มเปิดปิด (แบบตอนแรก) ==================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "RainbowESP_GUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 150, 0, 50)
+toggleButton.Position = UDim2.new(1, -170, 0, 20)   -- มุมขวาบน
+toggleButton.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+toggleButton.Text = "ESP: เปิด"
+toggleButton.TextColor3 = Color3.fromRGB(0, 255, 100)
+toggleButton.TextScaled = true
+toggleButton.Font = Enum.Font.GothamBold
+toggleButton.BorderSizePixel = 0
+toggleButton.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = toggleButton
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(0, 255, 100)
+stroke.Thickness = 2
+stroke.Parent = toggleButton
+
+-- ================== สร้าง Highlight สีรุ้ง ==================
+local function createRainbowHighlight(character)
+    if highlights[character] then return end
+    
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "RainbowESP"
+    highlight.FillColor = getRainbowColor()
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.35
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = character
+    highlight.Parent = character
+    
+    highlights[character] = highlight
+end
+
+-- ================== สร้าง NameTag ขนาดเล็กมาก ==================
+local function createNameTag(character, player)
+    if nameTags[character] then return end
+    
+    local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 3)
+    if not head then return end
+    
+    local billboard = Instance.new("BillboardGui")
+    billboard.Adornee = head
+    billboard.Size = UDim2.new(0, 115, 0, 26)     -- เล็กมาก
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.1, 0)
+    billboard.AlwaysOnTop = true
+    billboard.LightInfluence = 0
+    
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, 0, 1, 0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    textLabel.TextStrokeTransparency = 0
+    textLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    textLabel.Font = Enum.Font.GothamBold
+    textLabel.TextScaled = true
+    textLabel.TextSize = 10
+    textLabel.Parent = billboard
+    
+    billboard.Parent = character
+    nameTags[character] = {billboard = billboard, label = textLabel, player = player}
+end
+
+-- ================== อัปเดตชื่อ + ระยะทาง ==================
+local function updateNameTags()
+    for character, data in pairs(nameTags) do
+        if not (character and character.Parent and data.label) then continue end
+        
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if not root then continue end
+        
+        local distance = (camera.CFrame.Position - root.Position).Magnitude
+        local distText = string.format("%.0f", distance)
+        
+        local playerName = data.player and data.player.DisplayName or "ผู้เล่น"
+        data.label.Text = playerName .. " (" .. distText .. ")"
+    end
+end
+
+RunService.RenderStepped:Connect(updateNameTags)
+
+-- ================== เปิด/ปิด ESP ==================
+local function toggleESP()
+    espEnabled = not espEnabled
+    
+    if espEnabled then
+        toggleButton.Text = "ESP: เปิด"
+        toggleButton.TextColor3 = Color3.fromRGB(0, 255, 100)
+        stroke.Color = Color3.fromRGB(0, 255, 100)
+        
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= localPlayer and player.Character then
+                createRainbowHighlight(player.Character)
+                createNameTag(player.Character, player)
+            end
+        end
+    else
+        toggleButton.Text = "ESP: ปิด"
+        toggleButton.TextColor3 = Color3.fromRGB(255, 60, 60)
+        stroke.Color = Color3.fromRGB(255, 60, 60)
+        
+        for char, hl in pairs(highlights) do
+            if hl then hl:Destroy() end
+        end
+        for char, data in pairs(nameTags) do
+            if data.billboard then data.billboard:Destroy() end
+        end
+        highlights = {}
+        nameTags = {}
+    end
+end
+
+toggleButton.MouseButton1Click:Connect(toggleESP)
+
+-- ================== จัดการผู้เล่น ==================
+local function onCharacterAdded(character, player)
+    if player == localPlayer or not espEnabled then return end
+    task.wait(0.3)
+    createRainbowHighlight(character)
+    createNameTag(character, player)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= localPlayer then
+        if player.Character then
+            onCharacterAdded(player.Character, player)
+        end
+        player.CharacterAdded:Connect(function(char)
+            onCharacterAdded(char, player)
+        end)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= localPlayer then
+        player.CharacterAdded:Connect(function(char)
+            onCharacterAdded(char, player)
+        end)
+    end
+end)
+
+-- Hotkey สำรอง (กด E)
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.E then
+        toggleESP()
+    end
+end)
+
+print("🎨 ESP คนอื่น Rainbow เร็วสุด + ชื่อเล็ก + ปุ่มเปิดปิดพร้อมใช้งานแล้ว!")
+print("กดปุ่มมุมขวาบน หรือกด E เพื่อเปิด/ปิด")
